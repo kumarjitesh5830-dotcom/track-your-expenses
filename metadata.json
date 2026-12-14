@@ -1,0 +1,6 @@
+{
+  "name": "CUSTOM BRAND",
+  "description": "Your Money. Your Rules. — Production-grade personal finance management with customizable branding, integer money accuracy, budgets, savings goals, and explainable financial intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

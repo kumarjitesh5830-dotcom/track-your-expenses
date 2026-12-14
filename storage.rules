@@ -1,0 +1,60 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global deny by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'kumarjitesh5830@gmail.com'
+      );
+    }
+
+    function isValidImageUpload(maxSizeBytes) {
+      return request.resource != null
+        && request.resource.size <= maxSizeBytes
+        && request.resource.contentType.matches('image/(png|jpeg|jpg|webp|svg\\+xml|x-icon|vnd\\.microsoft\\.icon|gif|avif)');
+    }
+
+    function isValidReceiptUpload() {
+      return request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/(png|jpeg|jpg|webp)') ||
+          request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    // Global brand assets (logos, favicons, login background) — readable publicly, writable only by verified admins
+    match /branding/{assetName} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidImageUpload(2 * 1024 * 1024);
+      allow delete: if isAdmin();
+    }
+
+    // User-isolated avatars (max 2MB images)
+    match /users/{uid}/avatar/{fileName} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if isVerified() && request.auth.uid == uid && isValidImageUpload(2 * 1024 * 1024);
+      allow delete: if isVerified() && request.auth.uid == uid;
+    }
+
+    // User-isolated transaction receipts (max 5MB images/PDF)
+    match /users/{uid}/receipts/{fileName} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if isVerified() && request.auth.uid == uid && isValidReceiptUpload();
+      allow delete: if isVerified() && request.auth.uid == uid;
+    }
+  }
+}

@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "locale": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "currency", "locale", "role", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Financial account with integer minor-unit balances.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["cash", "bank", "savings", "credit_card", "debit_card", "digital_wallet", "investment", "custom"] },
+        "openingBalanceMinor": { "type": "integer" },
+        "currentBalanceMinor": { "type": "integer" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "institution": { "type": "string", "maxLength": 80 },
+        "lastFour": { "type": "string", "maxLength": 4 },
+        "color": { "type": "string", "maxLength": 20 },
+        "isArchived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "type", "openingBalanceMinor", "currentBalanceMinor", "currency", "isArchived", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Expense or income category.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "kind": { "type": "string", "enum": ["expense", "income", "both"] },
+        "color": { "type": "string", "maxLength": 20 },
+        "icon": { "type": "string", "maxLength": 40 },
+        "isEssential": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "kind", "color", "icon", "isEssential", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Atomic financial transaction stored in minor currency units.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["expense", "income", "transfer", "refund"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amountMinor": { "type": "integer" },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toAccountId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "time": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "merchant": { "type": "string", "maxLength": 100 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "tags": { "type": "array" },
+        "receiptUrl": { "type": "string", "maxLength": 500 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "recurringId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "title", "amountMinor", "accountId", "date", "time", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Spending limit budget with rollover and alert thresholds.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "period": { "type": "string", "enum": ["monthly", "weekly", "custom"] },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "limitMinor": { "type": "integer" },
+        "rolloverEnabled": { "type": "boolean" },
+        "rolloverMinor": { "type": "integer" },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "alertThresholds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "period", "limitMinor", "rolloverEnabled", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Savings target with current accumulation and target date.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetMinor": { "type": "integer" },
+        "currentMinor": { "type": "integer" },
+        "targetDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "linkedAccountId": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "color": { "type": "string", "maxLength": 20 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "targetMinor", "currentMinor", "targetDate", "priority", "createdAt", "updatedAt"]
+    },
+    "GoalLog": {
+      "title": "GoalLog",
+      "description": "Contribution or withdrawal event for a savings goal.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "goalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["contribution", "withdrawal"] },
+        "amountMinor": { "type": "integer" },
+        "note": { "type": "string", "maxLength": 200 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "goalId", "kind", "amountMinor", "date", "createdAt"]
+    },
+    "RecurringPayment": {
+      "title": "RecurringPayment",
+      "description": "Scheduled recurring income, bill, subscription, or loan payment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["expense", "income"] },
+        "kind": { "type": "string", "enum": ["salary", "rent", "bill", "subscription", "loan", "other"] },
+        "amountMinor": { "type": "integer" },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "monthly", "yearly", "custom"] },
+        "intervalDays": { "type": "integer" },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nextRunDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "lastRunDate": { "type": "string", "maxLength": 10 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "type", "kind", "amountMinor", "frequency", "accountId", "nextRunDate", "active", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Net worth asset item.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "valueMinor": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "category", "valueMinor", "createdAt", "updatedAt"]
+    },
+    "Liability": {
+      "title": "Liability",
+      "description": "Net worth liability item.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "balanceMinor": { "type": "integer" },
+        "aprBps": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "category", "balanceMinor", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User financial alert or milestone notification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["budget_alert", "upcoming_bill", "recurring", "goal_milestone", "anomaly", "summary"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "kind", "title", "message", "read", "createdAt"]
+    },
+    "Scenario": {
+      "title": "Scenario",
+      "description": "Financial Future Replay simulation scenario.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "extraMonthlySaveMinor": { "type": "integer" },
+        "expenseDeltaMinor": { "type": "integer" },
+        "annualReturnBps": { "type": "integer" },
+        "horizonMonths": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "extraMonthlySaveMinor", "expenseDeltaMinor", "annualReturnBps", "horizonMonths", "createdAt", "updatedAt"]
+    },
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Per-user preferences for dashboard layout, currency, spending friction, and alerts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "numberFormat": { "type": "string", "enum": ["en-IN", "en-US", "en-GB"] },
+        "dateFormat": { "type": "string", "maxLength": 20 },
+        "themeMode": { "type": "string", "enum": ["dark", "light"] },
+        "offlinePersistence": { "type": "boolean" },
+        "frictionThresholdMinor": { "type": "integer" },
+        "frictionCoolingHours": { "type": "integer" },
+        "essentialMonthlyMinor": { "type": "integer" },
+        "dashboardWidgets": { "type": "array" },
+        "notificationPrefs": { "type": "object" },
+        "exchangeRates": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "currency", "numberFormat", "dateFormat", "themeMode", "updatedAt"]
+    },
+    "BrandingConfig": {
+      "title": "BrandingConfig",
+      "description": "Global customizable branding identity stored in appConfig/branding.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "tagline": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "logoUrl": { "type": "string", "maxLength": 600 },
+        "lightLogoUrl": { "type": "string", "maxLength": 600 },
+        "darkLogoUrl": { "type": "string", "maxLength": 600 },
+        "faviconUrl": { "type": "string", "maxLength": 600 },
+        "appIconUrl": { "type": "string", "maxLength": 600 },
+        "colors": { "type": "object" },
+        "typography": { "type": "object" },
+        "layout": { "type": "object" },
+        "authBranding": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["appName", "shortName", "tagline", "colors", "typography", "layout", "authBranding", "updatedAt"]
+    },
+    "FeatureFlags": {
+      "title": "FeatureFlags",
+      "description": "Global feature flags stored in appConfig/features.",
+      "type": "object",
+      "properties": {
+        "enableIntelligence": { "type": "boolean" },
+        "enableOfflineCache": { "type": "boolean" },
+        "enableMultiCurrency": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enableIntelligence", "enableOfflineCache", "enableMultiCurrency", "updatedAt"]
+    },
+    "BrandAsset": {
+      "title": "BrandAsset",
+      "description": "Publicly readable brand asset image payload stored by verified admins.",
+      "type": "object",
+      "properties": {
+        "assetKey": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentType": { "type": "string", "minLength": 5, "maxLength": 64 },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 450000 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetKey", "contentType", "dataUrl", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User private profile document."
+    },
+    "/users/{uid}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "User financial accounts."
+    },
+    "/users/{uid}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "User financial categories."
+    },
+    "/users/{uid}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User ledger transactions."
+    },
+    "/users/{uid}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/Budget" },
+      "description": "User budgets."
+    },
+    "/users/{uid}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "User savings goals."
+    },
+    "/users/{uid}/goalLogs/{logId}": {
+      "schema": { "$ref": "#/entities/GoalLog" },
+      "description": "User savings goal contribution and withdrawal logs."
+    },
+    "/users/{uid}/recurring/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringPayment" },
+      "description": "User recurring payments and subscriptions."
+    },
+    "/users/{uid}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "User net worth assets."
+    },
+    "/users/{uid}/liabilities/{liabilityId}": {
+      "schema": { "$ref": "#/entities/Liability" },
+      "description": "User net worth liabilities."
+    },
+    "/users/{uid}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User notification center entries."
+    },
+    "/users/{uid}/scenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/Scenario" },
+      "description": "User saved financial simulation scenarios."
+    },
+    "/users/{uid}/preferences/{preferenceId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "User personal application preferences."
+    },
+    "/appConfig/branding": {
+      "schema": { "$ref": "#/entities/BrandingConfig" },
+      "description": "Global customizable branding studio configuration."
+    },
+    "/appConfig/features": {
+      "schema": { "$ref": "#/entities/FeatureFlags" },
+      "description": "Global feature toggles."
+    },
+    "/brandAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/BrandAsset" },
+      "description": "Admin-uploaded brand logos, favicons, app icons, and auth visuals."
+    }
+  }
+}

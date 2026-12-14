@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand-primary: #7C3AED;
+  --brand-secondary: #5B21B6;
+  --brand-accent: #A78BFA;
+  --brand-bg: #0B0C10;
+  --brand-surface: #12141B;
+  --brand-surface-elevated: #181B24;
+  --brand-text: #F4F5F8;
+  --brand-text-muted: #9499AD;
+  --brand-border: rgba(255, 255, 255, 0.08);
+  --brand-success: #10B981;
+  --brand-warning: #F59E0B;
+  --brand-danger: #EF4444;
+  --brand-font-heading: 'Outfit', sans-serif;
+  --brand-font-body: 'Plus Jakarta Sans', sans-serif;
+  --brand-font-mono: 'JetBrains Mono', monospace;
+  --brand-radius: 12px;
+}
+
+html:not(.dark) {
+  --brand-bg: #F8FAFC;
+  --brand-surface: #FFFFFF;
+  --brand-surface-elevated: #F1F5F9;
+  --brand-text: #0F172A;
+  --brand-text-muted: #64748B;
+  --brand-border: rgba(15, 23, 42, 0.09);
+}
+
+@layer base {
+  body {
+    font-family: var(--brand-font-body);
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--brand-font-heading);
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: var(--brand-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Smooth focus visibility & reduced motion support */
+*:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 153, 173, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 153, 173, 0.45);
+}
+
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+  :root, html, body {
+    --brand-bg: #FFFFFF !important;
+    --brand-surface: #FFFFFF !important;
+    --brand-surface-elevated: #F8FAFC !important;
+    --brand-text: #0F172A !important;
+    --brand-text-muted: #475569 !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
