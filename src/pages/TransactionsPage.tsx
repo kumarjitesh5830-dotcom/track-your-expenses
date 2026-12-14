@@ -6,23 +6,31 @@ import {
   Pencil,
   Trash2,
   Download,
+  FileText,
   ExternalLink,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
 import { useFinanceData } from '../providers/FinanceDataProvider';
+import { useAuth } from '../providers/AuthProvider';
+import { useBranding } from '../providers/BrandingProvider';
 import { useToast } from '../components/ui/Toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { TransactionModal } from '../components/finance/TransactionModal';
 import type { Transaction, TransactionType } from '../types/finance';
+import { safeSum } from '../utils/money';
+import { formatPdfMoney, generateFinancialReportPdf, type PdfBreakdownBar } from '../utils/pdfReport';
 
 const PAGE_SIZE = 20;
 
 export const TransactionsPage: React.FC = () => {
+  const { firebaseUser, profile } = useAuth();
+  const { branding } = useBranding();
   const {
     transactions,
     accounts,
     categories,
+    preferences,
     formatAmount,
     addTransaction,
     editTransaction,
@@ -187,28 +195,137 @@ export const TransactionsPage: React.FC = () => {
     }
   };
 
-  const handleExportCsv = () => {
-    const header = ['Date', 'Time', 'Type', 'Title', 'AmountMinor', 'Account', 'Category', 'Merchant', 'Method', 'Notes'];
-    const rows = filtered.map((t) => [
-      t.date,
-      t.time,
-      t.type,
-      `"${t.title.replace(/"/g, '""')}"`,
-      t.amountMinor,
-      `"${(accountMap.get(t.accountId)?.name || '').replace(/"/g, '""')}"`,
-      `"${(t.categoryId ? categoryMap.get(t.categoryId)?.name || '' : '').replace(/"/g, '""')}"`,
-      `"${(t.merchant || '').replace(/"/g, '""')}"`,
-      `"${(t.paymentMethod || '').replace(/"/g, '""')}"`,
-      `"${(t.notes || '').replace(/"/g, '""')}"`,
-    ]);
-    const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ledger_export_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  const handleExportExpensesPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const expenseItems = (typeFilter === 'all' || typeFilter === 'expense' ? filtered : transactions).filter(
+        (t) => t.type === 'expense'
+      );
+      const totalExpenseMinor = safeSum(expenseItems.map((t) => t.amountMinor));
+      const grouped = new Map<string, number>();
+      for (const t of expenseItems) {
+        const catName = (t.categoryId && categoryMap.get(t.categoryId)?.name) || 'Uncategorized';
+        grouped.set(catName, (grouped.get(catName) || 0) + t.amountMinor);
+      }
+      const breakdownBars: PdfBreakdownBar[] =
+        totalExpenseMinor > 0
+          ? Array.from(grouped.entries())
+              .map(([label, amountMinor]) => ({
+                label,
+                amountMinor,
+                sharePct: (amountMinor / totalExpenseMinor) * 100,
+              }))
+              .sort((a, b) => b.amountMinor - a.amountMinor)
+          : [];
+
+      await generateFinancialReportPdf({
+        appName: branding.appName,
+        tagline: branding.tagline,
+        logoUrl: branding.logoUrl,
+        primaryColorHex: branding.colors.primary,
+        ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+        ownerEmail: profile?.email || firebaseUser?.email || '',
+        reportTitle: 'Personal Expenses Statement',
+        periodLabel: search ? `Filtered: "${search}"` : 'Recorded Expenses',
+        currency: preferences.currency,
+        locale: preferences.numberFormat,
+        columns: ['Date', 'Expense & Merchant', 'Account', 'Category', 'Amount'],
+        rows: expenseItems.map((t) => ({
+          col1: t.date,
+          col2: t.merchant ? `${t.title} (${t.merchant})` : t.title,
+          col3: accountMap.get(t.accountId)?.name || '-',
+          col4: (t.categoryId && categoryMap.get(t.categoryId)?.name) || 'Uncategorized',
+          amountMinor: t.amountMinor,
+        })),
+        totalMinor: totalExpenseMinor,
+        summaryMetrics: [
+          {
+            label: 'Total Expenses',
+            value: formatPdfMoney(totalExpenseMinor, preferences.currency, preferences.numberFormat),
+            tone: 'danger',
+          },
+          {
+            label: 'Expense Entries',
+            value: String(expenseItems.length),
+            tone: 'neutral',
+          },
+          {
+            label: 'Top Category',
+            value: breakdownBars[0]?.label || 'None',
+            tone: 'accent',
+          },
+          {
+            label: 'Account Owner',
+            value: profile?.displayName || firebaseUser?.displayName || 'Owner',
+            tone: 'neutral',
+          },
+        ],
+        breakdownBars,
+        filename: `expenses_report_${new Date().toISOString().slice(0, 10)}.pdf`,
+      });
+      pushToast({ kind: 'success', title: 'Expenses high-resolution PDF downloaded' });
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const handleExportLedgerPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const incomeMinor = safeSum(filtered.filter((t) => t.type === 'income').map((t) => t.amountMinor));
+      const expenseMinor = safeSum(filtered.filter((t) => t.type === 'expense').map((t) => t.amountMinor));
+      const netMinor = incomeMinor - expenseMinor;
+
+      await generateFinancialReportPdf({
+        appName: branding.appName,
+        tagline: branding.tagline,
+        logoUrl: branding.logoUrl,
+        primaryColorHex: branding.colors.primary,
+        ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+        ownerEmail: profile?.email || firebaseUser?.email || '',
+        reportTitle: 'Transaction Ledger Statement',
+        periodLabel: typeFilter === 'all' ? 'Filtered Ledger' : `Type: ${typeFilter}`,
+        currency: preferences.currency,
+        locale: preferences.numberFormat,
+        columns: ['Date', 'Title & Merchant', 'Account / Type', 'Category', 'Amount'],
+        rows: filtered.map((t) => ({
+          col1: t.date,
+          col2: t.merchant ? `${t.title} (${t.merchant})` : t.title,
+          col3: `${accountMap.get(t.accountId)?.name || '-'} (${t.type})`,
+          col4: (t.categoryId && categoryMap.get(t.categoryId)?.name) || '-',
+          amountMinor: t.type === 'expense' ? -t.amountMinor : t.amountMinor,
+        })),
+        totalMinor: netMinor,
+        summaryMetrics: [
+          {
+            label: 'Total Income',
+            value: formatPdfMoney(incomeMinor, preferences.currency, preferences.numberFormat),
+            tone: 'success',
+          },
+          {
+            label: 'Total Expenses',
+            value: formatPdfMoney(expenseMinor, preferences.currency, preferences.numberFormat),
+            tone: 'danger',
+          },
+          {
+            label: 'Net Flow',
+            value: formatPdfMoney(netMinor, preferences.currency, preferences.numberFormat),
+            tone: 'accent',
+          },
+          {
+            label: 'Records',
+            value: String(filtered.length),
+            tone: 'neutral',
+          },
+        ],
+        filename: `ledger_statement_${new Date().toISOString().slice(0, 10)}.pdf`,
+      });
+      pushToast({ kind: 'success', title: 'Ledger high-resolution PDF downloaded' });
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   return (
@@ -221,14 +338,24 @@ export const TransactionsPage: React.FC = () => {
             {filtered.length} matching records · Atomic account balance updates
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-[var(--brand-surface)] px-3.5 py-2 text-xs font-medium hover:bg-white/5 whitespace-nowrap"
+            disabled={pdfBusy}
+            onClick={() => void handleExportExpensesPdf()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20 whitespace-nowrap disabled:opacity-60"
           >
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            {pdfBusy ? 'Generating...' : 'Expenses PDF'}
+          </button>
+          <button
+            type="button"
+            disabled={pdfBusy}
+            onClick={() => void handleExportLedgerPdf()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-[var(--brand-surface)] px-3.5 py-2 text-xs font-medium hover:bg-white/5 whitespace-nowrap disabled:opacity-60"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Ledger PDF
           </button>
           <button
             type="button"

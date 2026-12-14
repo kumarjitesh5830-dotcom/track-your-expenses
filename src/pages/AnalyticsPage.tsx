@@ -13,11 +13,19 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
+import { Download } from 'lucide-react';
 import { useFinanceData } from '../providers/FinanceDataProvider';
-import { bpsToPercent, fromMinorUnits, ratioBps, safeSum } from '../utils/money';
+import { useAuth } from '../providers/AuthProvider';
+import { useBranding } from '../providers/BrandingProvider';
+import { useToast } from '../components/ui/Toast';
+import { bpsToPercent, fromMinorUnits, ratioBps, safeSum, toMinorUnits } from '../utils/money';
 import { computeFinancialHealthScore } from '../services/intelligenceEngine';
+import { formatPdfMoney, generateFinancialReportPdf } from '../utils/pdfReport';
 
 export const AnalyticsPage: React.FC = () => {
+  const { firebaseUser, profile } = useAuth();
+  const { branding } = useBranding();
+  const { pushToast } = useToast();
   const { transactions, categories, budgets, goals, accounts, preferences, netWorthMinor, formatAmount } =
     useFinanceData();
   const [monthsWindow, setMonthsWindow] = useState<6 | 12>(12);
@@ -122,25 +130,87 @@ export const AnalyticsPage: React.FC = () => {
             <span className="font-mono-num">{formatAmount(ytdExpense)}</span>
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[var(--brand-surface)] p-1">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setMonthsWindow(6)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-              monthsWindow === 6 ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--brand-text-muted)]'
-            }`}
+            onClick={async () => {
+              const rows = monthlyAnalytics.map((m) => {
+                const incMinor = toMinorUnits(m.income, preferences.currency);
+                const expMinor = toMinorUnits(m.expense, preferences.currency);
+                return {
+                  col1: m.month,
+                  col2: `Income ${formatPdfMoney(incMinor, preferences.currency, preferences.numberFormat)}`,
+                  col3: `Expense ${formatPdfMoney(expMinor, preferences.currency, preferences.numberFormat)}`,
+                  col4: `Savings ${m.savingsRate}%`,
+                  amountMinor: incMinor - expMinor,
+                };
+              });
+              await generateFinancialReportPdf({
+                appName: branding.appName,
+                tagline: branding.tagline,
+                logoUrl: branding.logoUrl,
+                primaryColorHex: branding.colors.primary,
+                ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+                ownerEmail: profile?.email || firebaseUser?.email || '',
+                reportTitle: `${monthsWindow}-Month Analytics Statement`,
+                periodLabel: `Last ${monthsWindow} Months`,
+                currency: preferences.currency,
+                locale: preferences.numberFormat,
+                columns: ['Month', 'Income', 'Expense', 'Savings Rate', 'Net Flow'],
+                rows,
+                totalMinor: ytdIncome - ytdExpense,
+                summaryMetrics: [
+                  {
+                    label: 'YTD Income',
+                    value: formatPdfMoney(ytdIncome, preferences.currency, preferences.numberFormat),
+                    tone: 'success',
+                  },
+                  {
+                    label: 'YTD Expenses',
+                    value: formatPdfMoney(ytdExpense, preferences.currency, preferences.numberFormat),
+                    tone: 'danger',
+                  },
+                  {
+                    label: 'Health Score',
+                    value: `${health.score}/100`,
+                    tone: 'accent',
+                  },
+                  {
+                    label: 'Net Worth',
+                    value: formatPdfMoney(netWorthMinor, preferences.currency, preferences.numberFormat),
+                    tone: 'neutral',
+                  },
+                ],
+                filename: `analytics_${monthsWindow}m_${new Date().toISOString().slice(0, 10)}.pdf`,
+              });
+              pushToast({ kind: 'success', title: 'Analytics PDF downloaded' });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-[var(--brand-surface)] px-3 py-2 text-xs font-medium hover:bg-white/5 whitespace-nowrap"
           >
-            6 Months
+            <Download className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
+            Analytics PDF
           </button>
-          <button
-            type="button"
-            onClick={() => setMonthsWindow(12)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-              monthsWindow === 12 ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--brand-text-muted)]'
-            }`}
-          >
-            12 Months
-          </button>
+
+          <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[var(--brand-surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setMonthsWindow(6)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                monthsWindow === 6 ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--brand-text-muted)]'
+              }`}
+            >
+              6 Months
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonthsWindow(12)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                monthsWindow === 12 ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--brand-text-muted)]'
+              }`}
+            >
+              12 Months
+            </button>
+          </div>
         </div>
       </div>
 

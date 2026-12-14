@@ -28,6 +28,7 @@ import { useFinanceData } from '../providers/FinanceDataProvider';
 import { BrandMark } from '../components/ui/BrandMark';
 import { GENERATED_DEFAULT_AVATAR } from '../utils/defaultData';
 import { TransactionModal } from '../components/finance/TransactionModal';
+import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -258,7 +259,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 </NavLink>
               )}
             </nav>
-            <div className="border-t border-white/10 p-4">
+            <div className="border-t border-white/10 p-4 space-y-2.5">
+              <PWAInstallButton variant="drawer" alwaysShowTrigger />
               <button
                 type="button"
                 onClick={logout}
@@ -290,6 +292,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={() => setSearchOpen(true)}

@@ -18,6 +18,7 @@ import { useBranding } from '../providers/BrandingProvider';
 import { BrandMark } from '../components/ui/BrandMark';
 import { GENERATED_AUTH_BACKDROP } from '../utils/defaultData';
 import { useToast } from '../components/ui/Toast';
+import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -101,12 +102,15 @@ const AuthLayout: React.FC<{ headline: string; children: React.ReactNode }> = ({
 
       <div className="flex lg:col-span-6 items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md space-y-6">
-          <div className="flex items-center gap-3 lg:hidden">
-            <BrandMark size="md" overrideSrc={logoUrl} />
-            <div>
-              <p className="font-display text-lg font-semibold">{branding.appName}</p>
-              <p className="text-xs text-[var(--brand-text-muted)]">{branding.tagline}</p>
+          <div className="flex items-center justify-between gap-3 lg:hidden">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandMark size="md" overrideSrc={logoUrl} />
+              <div className="min-w-0">
+                <p className="truncate font-display text-lg font-semibold">{branding.appName}</p>
+                <p className="truncate text-xs text-[var(--brand-text-muted)]">{branding.tagline}</p>
+              </div>
             </div>
+            <PWAInstallButton variant="header" alwaysShowTrigger />
           </div>
           {children}
         </div>

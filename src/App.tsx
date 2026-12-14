@@ -14,6 +14,7 @@ import {
   VerifyEmailGatePage,
 } from './pages/AuthPages';
 import { BrandMark } from './components/ui/BrandMark';
+import { OfflineIndicator } from './components/ui/OfflineIndicator';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })));
@@ -194,6 +195,7 @@ export default function App() {
             <FinanceDataProvider>
               <BrowserRouter>
                 <AppRoutes />
+                <OfflineIndicator />
               </BrowserRouter>
             </FinanceDataProvider>
           </AuthProvider>

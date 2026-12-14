@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Download, Printer, Upload, FileJson, FileText, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Download, Printer, Upload, FileJson, FileText, Layers, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useFinanceData } from '../providers/FinanceDataProvider';
 import { useAuth } from '../providers/AuthProvider';
 import { useBranding } from '../providers/BrandingProvider';
@@ -9,7 +9,12 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { TransactionType } from '../types/finance';
 import { wipeUserSubcollections } from '../services/firestoreService';
 import { safeSum, toMinorUnits } from '../utils/money';
-import { generateFinancialReportPdf } from '../utils/pdfReport';
+import {
+  formatPdfMoney,
+  generateCompleteReportsBundlePdf,
+  generateFinancialReportPdf,
+  type PdfBreakdownBar,
+} from '../utils/pdfReport';
 
 type ReportKind = 'monthly' | 'annual' | 'category' | 'income' | 'expense' | 'account' | 'budget';
 
@@ -135,62 +140,343 @@ export const ReportsBackupPage: React.FC = () => {
     });
   }, [reportKind, selectedMonth, selectedYear, transactions, accounts, budgets, catMap, accMap, formatAmount]);
 
-  const exportReportCsv = () => {
-    const header = ['Column1', 'Column2', 'Column3', 'Column4', 'AmountMinor'];
-    const lines = reportRows.map((r) =>
-      [`"${r.col1}"`, `"${r.col2}"`, `"${r.col3}"`, `"${r.col4}"`, r.amountMinor].join(',')
-    );
-    const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `report_${reportKind}_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast({ kind: 'success', title: 'CSV report exported' });
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  const buildBreakdownBars = (txList: typeof transactions): PdfBreakdownBar[] => {
+    const expensesOnly = txList.filter((t) => t.type === 'expense');
+    const total = safeSum(expensesOnly.map((t) => t.amountMinor));
+    if (total <= 0) return [];
+    const grouped = new Map<string, number>();
+    for (const t of expensesOnly) {
+      const label = (t.categoryId && catMap.get(t.categoryId)) || 'Uncategorized';
+      grouped.set(label, (grouped.get(label) || 0) + t.amountMinor);
+    }
+    return Array.from(grouped.entries())
+      .map(([label, amountMinor]) => ({
+        label,
+        amountMinor,
+        sharePct: (amountMinor / total) * 100,
+      }))
+      .sort((a, b) => b.amountMinor - a.amountMinor);
   };
 
-  const exportReportPdf = (fromPrintFallback = false) => {
-    const titleMap: Record<ReportKind, string> = {
-      monthly: 'Monthly Financial Statement',
-      annual: 'Annual Financial Summary',
-      category: 'Category Expense Breakdown',
-      income: 'Income Ledger Statement',
-      expense: 'Expense Ledger Statement',
-      account: 'Account Balances Statement',
-      budget: 'Budget Utilization Report',
-    };
-    const periodLabel =
-      reportKind === 'annual'
-        ? `Year ${selectedYear}`
-        : reportKind === 'monthly' || reportKind === 'budget'
-          ? selectedMonth
-          : 'All Records';
+  const columnsByKind: Record<ReportKind, [string, string, string, string, string]> = {
+    monthly: ['Date', 'Transaction', 'Type', 'Category', 'Amount'],
+    annual: ['Month', 'Income', 'Expense', 'Status', 'Net Flow'],
+    category: ['Category', 'Breakdown', 'Type', 'Context', 'Total Spent'],
+    income: ['Date', 'Source / Title', 'Account', 'Category', 'Amount'],
+    expense: ['Date', 'Expense / Title', 'Account', 'Category', 'Amount'],
+    account: ['Account', 'Type', 'Currency', 'Institution', 'Balance'],
+    budget: ['Budget', 'Cycle', 'Spent', 'Limit', 'Remaining'],
+  };
 
-    const totalMinor = safeSum(reportRows.map((r) => r.amountMinor));
+  const exportReportPdf = async (fromPrintFallback = false) => {
+    setPdfBusy(true);
+    try {
+      const titleMap: Record<ReportKind, string> = {
+        monthly: 'Monthly Financial Statement',
+        annual: 'Annual Financial Summary',
+        category: 'Category Expense Breakdown',
+        income: 'Income Ledger Statement',
+        expense: 'Expense Ledger Statement',
+        account: 'Account Balances Statement',
+        budget: 'Budget Utilization Report',
+      };
+      const periodLabel =
+        reportKind === 'annual'
+          ? `Year ${selectedYear}`
+          : reportKind === 'monthly' || reportKind === 'budget'
+            ? selectedMonth
+            : 'All Records';
 
-    generateFinancialReportPdf({
-      appName: branding.appName,
-      tagline: branding.tagline,
-      primaryColorHex: branding.colors.primary,
-      ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
-      ownerEmail: profile?.email || firebaseUser?.email || '',
-      reportTitle: titleMap[reportKind],
-      periodLabel,
-      currency: preferences.currency,
-      locale: preferences.numberFormat,
-      rows: reportRows,
-      totalMinor,
-      filename: `report_${reportKind}_${new Date().toISOString().slice(0, 10)}.pdf`,
-    });
+      const totalMinor = safeSum(reportRows.map((r) => r.amountMinor));
+      const relevantTxs =
+        reportKind === 'monthly'
+          ? transactions.filter((t) => t.date.startsWith(selectedMonth))
+          : reportKind === 'expense' || reportKind === 'category'
+            ? transactions.filter((t) => t.type === 'expense')
+            : [];
+      const breakdownBars = buildBreakdownBars(relevantTxs);
 
-    pushToast({
-      kind: 'success',
-      title: fromPrintFallback ? 'Print-ready PDF downloaded' : 'PDF report downloaded',
-      message: fromPrintFallback
-        ? 'Browser print dialog is blocked in embedded preview, so a PDF was saved directly.'
-        : undefined,
-    });
+      await generateFinancialReportPdf({
+        appName: branding.appName,
+        tagline: branding.tagline,
+        logoUrl: branding.logoUrl,
+        primaryColorHex: branding.colors.primary,
+        ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+        ownerEmail: profile?.email || firebaseUser?.email || '',
+        reportTitle: titleMap[reportKind],
+        periodLabel,
+        currency: preferences.currency,
+        locale: preferences.numberFormat,
+        columns: columnsByKind[reportKind],
+        rows: reportRows,
+        totalMinor,
+        breakdownBars,
+        filename: `report_${reportKind}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      });
+
+      pushToast({
+        kind: 'success',
+        title: fromPrintFallback ? 'Print-ready PDF downloaded' : 'High-resolution PDF downloaded',
+        message: fromPrintFallback
+          ? 'Browser print dialog is blocked in embedded preview, so a PDF was saved directly.'
+          : undefined,
+      });
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const exportExpensesPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const expenseTxs = transactions
+        .filter((t) => t.type === 'expense')
+        .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+      const totalSpentMinor = safeSum(expenseTxs.map((t) => t.amountMinor));
+      const breakdownBars = buildBreakdownBars(expenseTxs);
+      const topCat = breakdownBars[0]?.label || 'None';
+
+      await generateFinancialReportPdf({
+        appName: branding.appName,
+        tagline: branding.tagline,
+        logoUrl: branding.logoUrl,
+        primaryColorHex: branding.colors.primary,
+        ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+        ownerEmail: profile?.email || firebaseUser?.email || '',
+        reportTitle: 'Personal Expenses Statement',
+        periodLabel: 'All Recorded Expenses',
+        currency: preferences.currency,
+        locale: preferences.numberFormat,
+        columns: ['Date', 'Expense & Merchant', 'Account', 'Category', 'Amount'],
+        rows: expenseTxs.map((t) => ({
+          col1: t.date,
+          col2: t.merchant ? `${t.title} (${t.merchant})` : t.title,
+          col3: accMap.get(t.accountId) || '-',
+          col4: (t.categoryId && catMap.get(t.categoryId)) || 'Uncategorized',
+          amountMinor: t.amountMinor,
+        })),
+        totalMinor: totalSpentMinor,
+        summaryMetrics: [
+          {
+            label: 'Total Expenses',
+            value: formatPdfMoney(totalSpentMinor, preferences.currency, preferences.numberFormat),
+            tone: 'danger',
+          },
+          {
+            label: 'Expense Entries',
+            value: String(expenseTxs.length),
+            tone: 'neutral',
+          },
+          {
+            label: 'Top Category',
+            value: topCat,
+            tone: 'accent',
+          },
+          {
+            label: 'Account Owner',
+            value: profile?.displayName || firebaseUser?.displayName || 'Owner',
+            tone: 'neutral',
+          },
+        ],
+        breakdownBars,
+        filename: `my_expenses_${new Date().toISOString().slice(0, 10)}.pdf`,
+      });
+      pushToast({ kind: 'success', title: 'Expenses high-resolution PDF downloaded' });
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const exportAllReportsPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const totalIncomeMinor = safeSum(
+        transactions.filter((t) => t.type === 'income').map((t) => t.amountMinor)
+      );
+      const totalExpenseMinor = safeSum(
+        transactions.filter((t) => t.type === 'expense').map((t) => t.amountMinor)
+      );
+      const netBalancesMinor = safeSum(accounts.map((a) => a.currentBalanceMinor));
+
+      const monthlyTxs = transactions.filter((t) => t.date.startsWith(selectedMonth));
+      const annualRows = Array.from({ length: 12 }, (_, idx) => {
+        const prefix = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
+        const inc = safeSum(
+          transactions.filter((t) => t.date.startsWith(prefix) && t.type === 'income').map((t) => t.amountMinor)
+        );
+        const exp = safeSum(
+          transactions.filter((t) => t.date.startsWith(prefix) && t.type === 'expense').map((t) => t.amountMinor)
+        );
+        return {
+          col1: prefix,
+          col2: `Income ${formatPdfMoney(inc, preferences.currency, preferences.numberFormat)}`,
+          col3: `Expense ${formatPdfMoney(exp, preferences.currency, preferences.numberFormat)}`,
+          col4: 'Net Flow',
+          amountMinor: inc - exp,
+        };
+      });
+
+      const catGrouped = new Map<string, number>();
+      for (const t of transactions.filter((tx) => tx.type === 'expense')) {
+        const label = (t.categoryId && catMap.get(t.categoryId)) || 'Uncategorized';
+        catGrouped.set(label, (catGrouped.get(label) || 0) + t.amountMinor);
+      }
+
+      const expenseRows = transactions
+        .filter((t) => t.type === 'expense')
+        .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))
+        .map((t) => ({
+          col1: t.date,
+          col2: t.merchant ? `${t.title} (${t.merchant})` : t.title,
+          col3: accMap.get(t.accountId) || '-',
+          col4: (t.categoryId && catMap.get(t.categoryId)) || 'Uncategorized',
+          amountMinor: t.amountMinor,
+        }));
+
+      const incomeRows = transactions
+        .filter((t) => t.type === 'income')
+        .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))
+        .map((t) => ({
+          col1: t.date,
+          col2: t.title,
+          col3: accMap.get(t.accountId) || '-',
+          col4: (t.categoryId && catMap.get(t.categoryId)) || 'Income',
+          amountMinor: t.amountMinor,
+        }));
+
+      const budgetRows = budgets.map((b) => {
+        const spent = safeSum(
+          transactions
+            .filter(
+              (t) =>
+                t.type === 'expense' &&
+                t.date.startsWith(selectedMonth) &&
+                (!b.categoryId || t.categoryId === b.categoryId)
+            )
+            .map((t) => t.amountMinor)
+        );
+        return {
+          col1: b.name,
+          col2: b.period,
+          col3: `Spent ${formatPdfMoney(spent, preferences.currency, preferences.numberFormat)}`,
+          col4: `Limit ${formatPdfMoney(b.limitMinor, preferences.currency, preferences.numberFormat)}`,
+          amountMinor: b.limitMinor - spent,
+        };
+      });
+
+      await generateCompleteReportsBundlePdf({
+        appName: branding.appName,
+        tagline: branding.tagline,
+        logoUrl: branding.logoUrl,
+        primaryColorHex: branding.colors.primary,
+        ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+        ownerEmail: profile?.email || firebaseUser?.email || '',
+        periodLabel: `${selectedMonth} & Year ${selectedYear}`,
+        currency: preferences.currency,
+        locale: preferences.numberFormat,
+        summaryMetrics: [
+          {
+            label: 'Total Income',
+            value: formatPdfMoney(totalIncomeMinor, preferences.currency, preferences.numberFormat),
+            tone: 'success',
+          },
+          {
+            label: 'Total Expenses',
+            value: formatPdfMoney(totalExpenseMinor, preferences.currency, preferences.numberFormat),
+            tone: 'danger',
+          },
+          {
+            label: 'Net Balances',
+            value: formatPdfMoney(netBalancesMinor, preferences.currency, preferences.numberFormat),
+            tone: 'accent',
+          },
+          {
+            label: 'All Transactions',
+            value: String(transactions.length),
+            tone: 'neutral',
+          },
+        ],
+        sections: [
+          {
+            title: `Monthly Statement (${selectedMonth})`,
+            columns: columnsByKind.monthly,
+            rows: monthlyTxs.map((t) => ({
+              col1: t.date,
+              col2: t.title,
+              col3: t.type,
+              col4: (t.categoryId && catMap.get(t.categoryId)) || '-',
+              amountMinor: t.amountMinor,
+            })),
+            totalLabel: 'Monthly Net',
+            totalMinor: safeSum(
+              monthlyTxs.map((t) => (t.type === 'income' ? t.amountMinor : t.type === 'expense' ? -t.amountMinor : 0))
+            ),
+          },
+          {
+            title: `Annual Financial Summary (${selectedYear})`,
+            columns: columnsByKind.annual,
+            rows: annualRows,
+            totalLabel: 'Annual Net',
+            totalMinor: safeSum(annualRows.map((r) => r.amountMinor)),
+          },
+          {
+            title: 'Category Expense Breakdown',
+            columns: columnsByKind.category,
+            rows: Array.from(catGrouped.entries())
+              .sort((a, b) => b[1] - a[1])
+              .map(([name, amt]) => ({
+                col1: name,
+                col2: 'Category Total',
+                col3: 'Expense',
+                col4: '-',
+                amountMinor: amt,
+              })),
+            totalLabel: 'Total Categorized',
+            totalMinor: totalExpenseMinor,
+          },
+          {
+            title: 'All Expenses Ledger',
+            columns: columnsByKind.expense,
+            rows: expenseRows,
+            totalLabel: 'Total Expenses',
+            totalMinor: totalExpenseMinor,
+          },
+          {
+            title: 'Income Ledger',
+            columns: columnsByKind.income,
+            rows: incomeRows,
+            totalLabel: 'Total Income',
+            totalMinor: totalIncomeMinor,
+          },
+          {
+            title: 'Account Balances',
+            columns: columnsByKind.account,
+            rows: accounts.map((a) => ({
+              col1: a.name,
+              col2: a.type,
+              col3: a.currency,
+              col4: a.institution || '-',
+              amountMinor: a.currentBalanceMinor,
+            })),
+            totalLabel: 'Total Balances',
+            totalMinor: netBalancesMinor,
+          },
+          {
+            title: `Budget Utilization (${selectedMonth})`,
+            columns: columnsByKind.budget,
+            rows: budgetRows,
+            totalLabel: 'Net Remaining',
+            totalMinor: safeSum(budgetRows.map((r) => r.amountMinor)),
+          },
+        ],
+        filename: `all_financial_reports_${new Date().toISOString().slice(0, 10)}.pdf`,
+      });
+      pushToast({ kind: 'success', title: 'Complete All-Reports high-resolution PDF downloaded' });
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const handlePrintOrPdf = () => {
@@ -202,14 +488,14 @@ export const ReportsBackupPage: React.FC = () => {
     }
 
     if (isEmbedded) {
-      exportReportPdf(true);
+      void exportReportPdf(true);
       return;
     }
 
     try {
       window.print();
     } catch {
-      exportReportPdf(true);
+      void exportReportPdf(true);
     }
   };
 
@@ -436,25 +722,36 @@ export const ReportsBackupPage: React.FC = () => {
         <div>
           <h2 className="font-display text-lg font-semibold">Reports & Backup Center</h2>
           <p className="text-xs text-[var(--brand-text-muted)]">
-            Generate financial statements, export CSV/PDF/JSON, or import with validation & duplicate detection.
+            Generate high-resolution PDF statements for all reports and expenses, export JSON backups, or import CSV/JSON records.
           </p>
         </div>
         <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => exportReportPdf(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-medium text-white whitespace-nowrap hover:opacity-90"
+            disabled={pdfBusy}
+            onClick={() => void exportReportPdf(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-medium text-white whitespace-nowrap hover:opacity-90 disabled:opacity-60"
           >
             <FileText className="h-3.5 w-3.5" />
-            Download PDF
+            {pdfBusy ? 'Generating PDF...' : 'Download Report PDF'}
           </button>
           <button
             type="button"
-            onClick={exportReportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[var(--brand-surface)] px-3.5 py-2 text-xs font-medium hover:bg-white/5 whitespace-nowrap"
+            disabled={pdfBusy}
+            onClick={() => void exportExpensesPdf()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20 whitespace-nowrap disabled:opacity-60"
           >
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            Expenses PDF
+          </button>
+          <button
+            type="button"
+            disabled={pdfBusy}
+            onClick={() => void exportAllReportsPdf()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[var(--brand-surface)] px-3.5 py-2 text-xs font-medium hover:bg-white/5 whitespace-nowrap disabled:opacity-60"
+          >
+            <Layers className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
+            All Reports (PDF)
           </button>
           <button
             type="button"

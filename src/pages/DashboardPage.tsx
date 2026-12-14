@@ -34,19 +34,27 @@ import {
   ChevronUp,
   ChevronDown,
   Plus,
+  Download,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useFinanceData } from '../providers/FinanceDataProvider';
+import { useAuth } from '../providers/AuthProvider';
+import { useBranding } from '../providers/BrandingProvider';
+import { useToast } from '../components/ui/Toast';
 import { DashboardSkeleton } from '../components/ui/Skeleton';
 import { TransactionModal } from '../components/finance/TransactionModal';
 import type { TimeRangePreset } from '../types/finance';
 import { bpsToPercent, fromMinorUnits, ratioBps, safeSum } from '../utils/money';
 import { computeFinancialHealthScore, detectQuietLeaks } from '../services/intelligenceEngine';
 import { DEFAULT_DASHBOARD_WIDGETS } from '../utils/defaultData';
+import { formatPdfMoney, generateFinancialReportPdf } from '../utils/pdfReport';
 
 const CHART_COLORS = ['#7C3AED', '#10B981', '#3B82F6', '#F59E0B', '#EC4899', '#06B6D4'];
 
 export const DashboardPage: React.FC = () => {
+  const { firebaseUser, profile } = useAuth();
+  const { branding } = useBranding();
+  const { pushToast } = useToast();
   const {
     loading,
     accounts,
@@ -327,6 +335,72 @@ export const DashboardPage: React.FC = () => {
               />
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={async () => {
+              const expenseTxs = filteredTxs
+                .filter((t) => t.type === 'expense')
+                .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+              const accNameMap = new Map(accounts.map((a) => [a.id, a.name]));
+              const totalExp = safeSum(expenseTxs.map((t) => t.amountMinor));
+              const breakdownBars = categoryBreakdown.slice(0, 6).map((c) => ({
+                label: c.name,
+                amountMinor: c.minor,
+                sharePct: totalExp > 0 ? (c.minor / totalExp) * 100 : 0,
+              }));
+              await generateFinancialReportPdf({
+                appName: branding.appName,
+                tagline: branding.tagline,
+                logoUrl: branding.logoUrl,
+                primaryColorHex: branding.colors.primary,
+                ownerName: profile?.displayName || firebaseUser?.displayName || 'Account Owner',
+                ownerEmail: profile?.email || firebaseUser?.email || '',
+                reportTitle: 'Personal Expenses Statement',
+                periodLabel: rangePreset.replace(/_/g, ' ').toUpperCase(),
+                currency: preferences.currency,
+                locale: preferences.numberFormat,
+                columns: ['Date', 'Expense & Merchant', 'Account', 'Category', 'Amount'],
+                rows: expenseTxs.map((t) => ({
+                  col1: t.date,
+                  col2: t.merchant ? `${t.title} (${t.merchant})` : t.title,
+                  col3: accNameMap.get(t.accountId) || '-',
+                  col4: (t.categoryId && catMap.get(t.categoryId)?.name) || 'Uncategorized',
+                  amountMinor: t.amountMinor,
+                })),
+                totalMinor: totalExp,
+                summaryMetrics: [
+                  {
+                    label: 'Period Expenses',
+                    value: formatPdfMoney(totalExp, preferences.currency, preferences.numberFormat),
+                    tone: 'danger',
+                  },
+                  {
+                    label: 'Expense Entries',
+                    value: String(expenseTxs.length),
+                    tone: 'neutral',
+                  },
+                  {
+                    label: 'Top Category',
+                    value: breakdownBars[0]?.label || 'None',
+                    tone: 'accent',
+                  },
+                  {
+                    label: 'Period',
+                    value: rangePreset.replace(/_/g, ' '),
+                    tone: 'neutral',
+                  },
+                ],
+                breakdownBars,
+                filename: `expenses_${rangePreset}_${new Date().toISOString().slice(0, 10)}.pdf`,
+              });
+              pushToast({ kind: 'success', title: 'Expenses PDF downloaded' });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20 whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Expenses PDF
+          </button>
 
           <button
             type="button"

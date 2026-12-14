@@ -11,6 +11,7 @@ import { clearOfflineUserCache } from '../utils/idbCache';
 import { CURRENCY_META } from '../utils/money';
 import type { CategoryKind, CurrencyCode, NumberFormatLocale } from '../types/finance';
 import { firebaseConfigData } from '../firebase/config';
+import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 
 type SettingsSection =
   | 'profile'
@@ -412,9 +413,12 @@ export const SettingsPage: React.FC = () => {
 
           {section === 'app_info' && (
             <div className="space-y-4 text-xs">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-[var(--brand-accent)]" />
-                <h3 className="text-base font-semibold">Application & Firebase Configuration</h3>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-[var(--brand-accent)]" />
+                  <h3 className="text-base font-semibold">Application & Firebase Configuration</h3>
+                </div>
+                <PWAInstallButton variant="card" alwaysShowTrigger />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-white/10 bg-black/20 p-4">
                 <div>
